@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>일정 & 과제 체크</title>
+  <!-- 스마트폰 홈 화면 추가(PWA) 설정 -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="과제체크" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#ffffff" />
+  <style>
+    :root {
+      --bg: #f5f6f8;
+      --card: #ffffff;
+      --text: #191f28;
+      --sub: #8b95a1;
+      --line: #e5e8eb;
+      --primary: #3182f6;
+      --danger: #f04452;
+      --sun: #e53935;
+      --sat: #1e88e5;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Malgun Gothic", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: env(safe-area-inset-bottom, 20px);
+    }
+
+    /* 상단 헤더 */
+    .header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--line);
+      padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .month-nav { display: flex; align-items: center; gap: 8px; }
+    .month-title { font-size: 18px; font-weight: 700; min-width: 105px; text-align: center; }
+    .icon-btn {
+      border: 1px solid var(--line);
+      background: var(--card);
+      color: var(--text);
+      border-radius: 10px;
+      height: 36px;
+      min-width: 36px;
+      padding: 0 10px;
+      font-size: 14px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .icon-btn:active { background: #f2f4f6; }
+    .icon-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .actions { display: flex; gap: 6px; align-items: center; }
+
+    /* 마감 임박 배너 */
+    .alert-banner {
+      margin: 12px 16px 0;
+      background: #fff3f4;
+      border: 1px solid #ffd5d8;
+      color: #c92a2a;
+      border-radius: 14px;
+      padding: 10px 14px;
+      font-size: 13px;
+      line-height: 1.45;
+      display: none;
+    }
+    .alert-banner.show { display: block; }
+
+    /* 인앱 알림 토스트 */
+    .toast {
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 0px) + 12px);
+      left: 50%;
+      transform: translateX(-50%) translateY(-120%);
+      z-index: 100;
+      background: #191f28;
+      color: #fff;
+      padding: 12px 18px;
+      border-radius: 14px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.18);
+      transition: transform 0.28s ease;
+      max-width: 90vw;
+      text-align: center;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+
+    /* 메인 컨테이너 */
+    .container { max-width: 680px; margin: 0 auto; padding: 12px 12px 40px; }
+
+    /* 달력 카드 */
+    .calendar-card {
+      background: var(--card);
+      border-radius: 18px;
+      padding: 12px 8px 10px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.03);
+      border: 1px solid var(--line);
+    }
+    .weekdays {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      text-align: center;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--sub);
+      margin-bottom: 6px;
+    }
+    .weekdays div:first-child { color: var(--sun); }
+    .weekdays div:last-child { color: var(--sat); }
+
+    .days-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 2px;
+    }
+    .day-cell {
+      min-height: 76px;
+      border-radius: 10px;
+      padding: 4px 2px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      cursor: pointer;
+      border: 1.5px solid transparent;
+      overflow: hidden;
+    }
+    .day-cell.other-month { opacity: 0.35; }
+    .day-cell.selected { background: #eef5ff; border-color: var(--primary); }
+    .day-num {
+      font-size: 12px;
+      font-weight: 600;
+      width: 22px;
+      height: 22px;
+      line-height: 22px;
+      text-align: center;
+      margin: 0 auto 2px;
+      border-radius: 50%;
+    }
+    .day-cell.sun .day-num { color: var(--sun); }
+    .day-cell.sat .day-num { color: var(--sat); }
+    .day-cell.today .day-num { background: var(--primary); color: #fff; }
+
+    /* 기본 캘린더 앱 스타일 라운드 바 */
+    .cal-pill {
+      font-size: 10px;
+      font-weight: 600;
+      color: #fff;
+      padding: 2px 4px;
+      border-radius: 5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.25;
+    }
+    .cal-pill.done {
+      opacity: 0.42;
+      text-decoration: line-through;
+    }
+    .more-pill {
+      font-size: 9px;
+      color: var(--sub);
+      text-align: center;
+      font-weight: 600;
+    }
+
+    /* 할 일 리스트 섹션 */
+    .list-section {
+      margin-top: 14px;
+      background: var(--card);
+      border-radius: 18px;
+      padding: 16px;
+      border: 1px solid var(--line);
+      box-shadow: 0 2px 10px rgba(0,0,0,0.03);
+    }
+    .list-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .list-title { font-size: 16px; font-weight: 700; }
+    .filter-tabs { display: flex; gap: 6px; }
+    .tab-btn {
+      border: none;
+      background: #f2f4f6;
+      color: #4e5968;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn.active { background: var(--text); color: #fff; }
+
+    .task-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 46vh;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+    .task-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: #fff;
+      transition: background 0.15s;
+    }
+    .task-item.done { background: #f9fafb; }
+    .checkbox {
+      width: 24px;
+      height: 24px;
+      min-width: 24px;
+      border: 2px solid #cbd2d9;
+      border-radius: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      background: #fff;
+      color: #fff;
+      font-size: 14px;
+      font-weight: 700;
+      transition: all 0.15s;
+    }
+    .task-item.done .checkbox {
+      background: var(--primary);
+      border-color: var(--primary);
+    }
+    .task-body { flex: 1; min-width: 0; cursor: pointer; }
+    .task-title {
+      font-size: 15px;
+      font-weight: 600;
+      word-break: break-word;
+    }
+    .task-item.done .task-title {
+      text-decoration: line-through;
+      color: var(--sub);
+    }
+    .task-meta {
+      margin-top: 4px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--sub);
+      flex-wrap: wrap;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    .d-badge {
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #eef5ff;
+      color: var(--primary);
+    }
+    .d-badge.urgent { background: #fff0f1; color: var(--danger); }
+    .d-badge.past { background: #f2f4f6; color: var(--sub); }
+
+    .admin-btns { display: flex; gap: 4px; }
+    .mini-btn {
+      border: 1px solid var(--line);
+      background: #fff;
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .mini-btn.del { color: var(--danger); }
+
+    .empty {
+      text-align: center;
+      color: var(--sub);
+      padding: 28px 10px;
+      font-size: 14px;
+    }
+
+    /* 모달 */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 16px;
+    }
+    .modal-backdrop.show { display: flex; }
+    .modal {
+      width: 100%;
+      max-width: 380px;
+      background: #fff;
+      border-radius: 20px;
+      padding: 20px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.2);
+    }
+    .modal h3 { margin: 0 0 14px; font-size: 18px; }
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: #4e5968; }
+    .field input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      font-size: 15px;
+    }
+    .color-row { display: flex; gap: 8px; }
+    .color-opt {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      cursor: pointer;
+      border: 3px solid transparent;
+    }
+    .color-opt.selected { border-color: #191f28; }
+    .modal-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+    .btn {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 16px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-secondary { background: #f2f4f6; color: #333d4b; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .save-status { font-size: 11px; color: var(--sub); text-align: center; margin-top: 10px; }
+  </style>
+</head>
+<body>
+
+  <header class="header">
+    <div class="month-nav">
+      <button class="icon-btn" id="prevMonth" aria-label="이전 달">‹</button>
+      <div class="month-title" id="monthTitle"></div>
+      <button class="icon-btn" id="nextMonth" aria-label="다음 달">›</button>
+    </div>
+    <div class="actions">
+      <button class="icon-btn" id="todayBtn">오늘</button>
+      <button class="icon-btn" id="notifyBtn" title="알림 설정">🔔</button>
+      <button class="icon-btn" id="adminBtn" title="관리자 모드">🔒</button>
+    </div>
+  </header>
+
+  <div class="alert-banner" id="alertBanner"></div>
+  <div class="toast" id="toast"></div>
+
+  <main class="container">
+    <section class="calendar-card">
+      <div class="weekdays">
+        <div>일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div>토</div>
+      </div>
+      <div class="days-grid" id="daysGrid"></div>
+    </section>
+
+    <section class="list-section">
+      <div class="list-header">
+        <div class="list-title" id="listTitle">할 일 리스트</div>
+        <div class="filter-tabs">
+          <button class="tab-btn active" id="tabDate">선택 날짜</button>
+          <button class="tab-btn" id="tabAll">전체</button>
+        </div>
+      </div>
+      <div id="adminToolbar" style="display:none; margin-bottom:10px;">
+        <button class="btn btn-primary" id="addTaskBtn" style="width:100%;">+ 새 과제/일정 추가</button>
+      </div>
+      <div class="task-list" id="taskList"></div>
+      <div class="save-status" id="saveStatus">자동 저장 준비됨</div>
+    </section>
+  </main>
+
+  <!-- 관리자 로그인 모달 -->
+  <div class="modal-backdrop" id="pwModal">
+    <div class="modal">
+      <h3>관리자 모드 인증</h3>
+      <div class="field">
+        <label>비밀번호 (초기값: 1234)</label>
+        <input type="password" id="pwInput" placeholder="비밀번호 입력" />
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeModal('pwModal')">취소</button>
+        <button class="btn btn-primary" id="pwConfirmBtn">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 일정 추가/수정 모달 -->
+  <div class="modal-backdrop" id="taskModal">
+    <div class="modal">
+      <h3 id="taskModalTitle">새 일정 추가</h3>
+      <div class="field">
+        <label>과제 / 일정 이름</label>
+        <input type="text" id="taskTitleInput" placeholder="예: 영어 자필평가서" />
+      </div>
+      <div class="field">
+        <label>마감 날짜</label>
+        <input type="date" id="taskDateInput" />
+      </div>
+      <div class="field">
+        <label>색상</label>
+        <div class="color-row" id="colorRow"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeModal('taskModal')">취소</button>
+        <button class="btn btn-primary" id="saveTaskBtn">저장</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ====== 기본 설정 ======
+    const COLORS = ["#3182f6", "#f04452", "#00b074", "#ff9f1c", "#7c4dff", "#00acc1"];
+    const STORAGE_KEY_TASKS = "sched_tasks_v1";
+    const STORAGE_KEY_CHECKS = "sched_checks_v1";
+    const STORAGE_KEY_PW = "sched_admin_pw_v1";
+    const DB_NAME = "ScheduleAppDB";
+    const STORE_NAME = "kv";
+
+    // 오늘 날짜 문자열 (YYYY-MM-DD)
+    function formatDate(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+
+    const today = new Date();
+    const todayStr = formatDate(today);
+    let viewYear = today.getFullYear();
+    let viewMonth = today.getMonth();
+    let selectedDate = todayStr;
+    let filterMode = "date"; // 'date' | 'all'
+    let isAdmin = false;
+    let editingTaskId = null;
+    let selectedColor = COLORS[0];
+
+    // 초기 예시 데이터 (처음 열었을 때 화면 확인용)
+    function getDefaultTasks() {
+      const tomorrow = new Date(today);
+      tomorrow.setDate(today.getDate() + 1);
+      return [
+        { id: "t1", title: "이적 자필평가서", date: todayStr, color: "#3182f6" },
+        { id: "t2", title: "영어 자필평가서", date: formatDate(tomorrow), color: "#f04452" }
+      ];
+    }
+
+    let tasks = getDefaultTasks();
+    let checks = {}; // { taskId: true/false }
+
+    // ====== 이중 영구 저장 (localStorage + IndexedDB) ======
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        if (!window.indexedDB) return reject("no idb");
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => req.result.createObjectStore(STORE_NAME);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function idbSet(key, val) {
+      try {
+        const db = await openDB();
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        tx.objectStore(STORE_NAME).put(val, key);
+      } catch (e) {}
+    }
+
+    async function idbGet(key) {
+      try {
+        const db = await openDB();
+        return new Promise((resolve) => {
+          const tx = db.transaction(STORE_NAME, "readonly");
+          const req = tx.objectStore(STORE_NAME).get(key);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => resolve(undefined);
+        });
+      } catch (e) {
+        return undefined;
+      }
+    }
+
+    async function saveData() {
+      const now = new Date();
+      const timeStr = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}:${String(now.getSeconds()).padStart(2, "0")}`;
+      try {
+        localStorage.setItem(STORAGE_KEY_TASKS, JSON.stringify(tasks));
+        localStorage.setItem(STORAGE_KEY_CHECKS, JSON.stringify(checks));
+      } catch (e) {}
+      await idbSet(STORAGE_KEY_TASKS, tasks);
+      await idbSet(STORAGE_KEY_CHECKS, checks);
+      document.getElementById("saveStatus").textContent = `기기에 자동 저장됨 (${timeStr})`;
+    }
+
+    async function loadData() {
+      let loadedTasks = null;
+      let loadedChecks = null;
+      try {
+        const t = localStorage.getItem(STORAGE_KEY_TASKS);
+        const c = localStorage.getItem(STORAGE_KEY_CHECKS);
+        if (t) loadedTasks = JSON.parse(t);
+        if (c) loadedChecks = JSON.parse(c);
+      } catch (e) {}
+
+      if (!loadedTasks) {
+        const idbT = await idbGet(STORAGE_KEY_TASKS);
+        if (idbT) loadedTasks = idbT;
+      }
+      if (!loadedChecks) {
+        const idbC = await idbGet(STORAGE_KEY_CHECKS);
+        if (idbC) loadedChecks = idbC;
+      }
+
+      if (Array.isArray(loadedTasks)) tasks = loadedTasks;
+      if (loadedChecks && typeof loadedChecks === "object") checks = loadedChecks;
+    }
+
+    // ====== 알림 유틸 ======
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      setTimeout(() => el.classList.remove("show"), 2800);
+    }
+
+    function getDiffDays(dateStr) {
+      const [y, m, d] = dateStr.split("-").map(Number);
+      const target = new Date(y, m - 1, d);
+      const base = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+      return Math.round((target - base) / 86400000);
+    }
+
+    function updateAlertBanner() {
+      const urgent = tasks.filter(t => !checks[t.id] && getDiffDays(t.date) >= 0 && getDiffDays(t.date) <= 1);
+      const banner = document.getElementById("alertBanner");
+      if (urgent.length > 0) {
+        const names = urgent.map(t => {
+          const diff = getDiffDays(t.date);
+          return `${t.title}(${diff === 0 ? "D-Day" : "D-1"})`;
+        }).join(", ");
+        banner.innerHTML = `<strong>⏰ 마감 24시간 전 알림:</strong> ${names}`;
+        banner.classList.add("show");
+      } else {
+        banner.classList.remove("show");
+      }
+    }
+
+    async function requestAndNotify() {
+      const urgent = tasks.filter(t => !checks[t.id] && getDiffDays(t.date) >= 0 && getDiffDays(t.date) <= 1);
+      const text = urgent.length
+        ? `미완료 임박 과제 ${urgent.length}개: ${urgent.map(u => u.title).join(", ")}`
+        : "현재 마감 24시간 이내 미완료 과제가 없습니다.";
+
+      showToast(text);
+
+      if ("Notification" in window) {
+        if (Notification.permission === "default") {
+          await Notification.requestPermission();
+        }
+        if (Notification.permission === "granted") {
+          new Notification("일정 & 과제 알림", { body: text });
+        }
+      }
+    }
+
+    // ====== 렌더링 ======
+    function renderCalendar() {
+      document.getElementById("monthTitle").textContent = `${viewYear}년 ${viewMonth + 1}월`;
+      const grid = document.getElementById("daysGrid");
+      grid.innerHTML = "";
+
+      const firstDay = new Date(viewYear, viewMonth, 1).getDay();
+      const lastDate = new Date(viewYear, viewMonth + 1, 0).getDate();
+      const prevLastDate = new Date(viewYear, viewMonth, 0).getDate();
+
+      const totalCells = Math.ceil((firstDay + lastDate) / 7) * 7;
+
+      for (let i = 0; i < totalCells; i++) {
+        const cell = document.createElement("div");
+        cell.className = "day-cell";
+
+        let dObj;
+        if (i < firstDay) {
+          dObj = new Date(viewYear, viewMonth - 1, prevLastDate - firstDay + 1 + i);
+          cell.classList.add("other-month");
+        } else if (i >= firstDay + lastDate) {
+          dObj = new Date(viewYear, viewMonth + 1, i - firstDay - lastDate + 1);
+          cell.classList.add("other-month");
+        } else {
+          dObj = new Date(viewYear, viewMonth, i - firstDay + 1);
+        }
+
+        const ds = formatDate(dObj);
+        const dow = dObj.getDay();
+        if (dow === 0) cell.classList.add("sun");
+        if (dow === 6) cell.classList.add("sat");
+        if (ds === todayStr) cell.classList.add("today");
+        if (ds === selectedDate) cell.classList.add("selected");
+
+        const num = document.createElement("div");
+        num.className = "day-num";
+        num.textContent = dObj.getDate();
+        cell.appendChild(num);
+
+        const dayTasks = tasks.filter(t => t.date === ds);
+        dayTasks.slice(0, 3).forEach(t => {
+          const pill = document.createElement("div");
+          pill.className = "cal-pill" + (checks[t.id] ? " done" : "");
+          pill.style.backgroundColor = t.color || "#3182f6";
+          pill.textContent = t.title;
+          cell.appendChild(pill);
+        });
+        if (dayTasks.length > 3) {
+          const more = document.createElement("div");
+          more.className = "more-pill";
+          more.textContent = `+${dayTasks.length - 3}`;
+          cell.appendChild(more);
+        }
+
+        cell.addEventListener("click", () => {
+          selectedDate = ds;
+          viewYear = dObj.getFullYear();
+          viewMonth = dObj.getMonth();
+          filterMode = "date";
+          updateTabs();
+          renderAll();
+        });
+
+        grid.appendChild(cell);
+      }
+    }
+
+    function renderTasks() {
+      const list = document.getElementById("taskList");
+      const title = document.getElementById("listTitle");
+      list.innerHTML = "";
+
+      const filtered = filterMode === "all"
+        ? [...tasks].sort((a, b) => a.date.localeCompare(b.date))
+        : tasks.filter(t => t.date === selectedDate);
+
+      title.textContent = filterMode === "all"
+        ? `전체 할 일 (${filtered.length})`
+        : `${selectedDate} 할 일 (${filtered.length})`;
+
+      if (filtered.length === 0) {
+        list.innerHTML = `<div class="empty">등록된 과제나 일정이 없습니다.</div>`;
+        return;
+      }
+
+      filtered.forEach(t => {
+        const done = !!checks[t.id];
+        const diff = getDiffDays(t.date);
+        const badgeClass = diff < 0 ? "past" : diff <= 1 ? "urgent" : "";
+        const badgeText = diff === 0 ? "D-Day" : diff > 0 ? `D-${diff}` : `D+${Math.abs(diff)}`;
+
+        const item = document.createElement("div");
+        item.className = "task-item" + (done ? " done" : "");
+
+        const cb = document.createElement("div");
+        cb.className = "checkbox";
+        cb.innerHTML = done ? "✓" : "";
+        cb.addEventListener("click", async () => {
+          checks[t.id] = !checks[t.id];
+          await saveData();
+          renderAll();
+        });
+
+        const body = document.createElement("div");
+        body.className = "task-body";
+        body.innerHTML = `
+          <div class="task-title">${escapeHtml(t.title)}</div>
+          <div class="task-meta">
+            <span class="dot" style="background:${t.color || '#3182f6'}"></span>
+            <span>${t.date}</span>
+            <span class="d-badge ${badgeClass}">${badgeText}</span>
+          </div>
+        `;
+        body.addEventListener("click", async () => {
+          checks[t.id] = !checks[t.id];
+          await saveData();
+          renderAll();
+        });
+
+        item.appendChild(cb);
+        item.appendChild(body);
+
+        if (isAdmin) {
+          const btns = document.createElement("div");
+          btns.className = "admin-btns";
+          const editBtn = document.createElement("button");
+          editBtn.className = "mini-btn";
+          editBtn.textContent = "수정";
+          editBtn.addEventListener("click", () => openTaskModal(t));
+
+          const delBtn = document.createElement("button");
+          delBtn.className = "mini-btn del";
+          delBtn.textContent = "삭제";
+          delBtn.addEventListener("click", async () => {
+            if (!confirm(`'${t.title}' 일정을 삭제할까요?`)) return;
+            tasks = tasks.filter(x => x.id !== t.id);
+            delete checks[t.id];
+            await saveData();
+            renderAll();
+          });
+
+          btns.appendChild(editBtn);
+          btns.appendChild(delBtn);
+          item.appendChild(btns);
+        }
+
+        list.appendChild(item);
+      });
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+    }
+
+    function updateTabs() {
+      document.getElementById("tabDate").classList.toggle("active", filterMode === "date");
+      document.getElementById("tabAll").classList.toggle("active", filterMode === "all");
+    }
+
+    function renderAll() {
+      renderCalendar();
+      renderTasks();
+      updateAlertBanner();
+    }
+
+    // ====== 모달 & 이벤트 ======
+    function openModal(id) { document.getElementById(id).classList.add("show"); }
+    function closeModal(id) { document.getElementById(id).classList.remove("show"); }
+
+    function renderColorOptions() {
+      const row = document.getElementById("colorRow");
+      row.innerHTML = "";
+      COLORS.forEach(c => {
+        const opt = document.createElement("div");
+        opt.className = "color-opt" + (selectedColor === c ? " selected" : "");
+        opt.style.background = c;
+        opt.addEventListener("click", () => {
+          selectedColor = c;
+          renderColorOptions();
+        });
+        row.appendChild(opt);
+      });
+    }
+
+    function openTaskModal(task = null) {
+      editingTaskId = task ? task.id : null;
+      document.getElementById("taskModalTitle").textContent = task ? "일정 수정" : "새 일정 추가";
+      document.getElementById("taskTitleInput").value = task ? task.title : "";
+      document.getElementById("taskDateInput").value = task ? task.date : selectedDate;
+      selectedColor = task ? task.color : COLORS[0];
+      renderColorOptions();
+      openModal("taskModal");
+    }
+
+    document.getElementById("prevMonth").addEventListener("click", () => {
+      viewMonth--;
+      if (viewMonth < 0) { viewMonth = 11; viewYear--; }
+      renderCalendar();
+    });
+    document.getElementById("nextMonth").addEventListener("click", () => {
+      viewMonth++;
+      if (viewMonth > 11) { viewMonth = 0; viewYear++; }
+      renderCalendar();
+    });
+    document.getElementById("todayBtn").addEventListener("click", () => {
+      viewYear = today.getFullYear();
+      viewMonth = today.getMonth();
+      selectedDate = todayStr;
+      filterMode = "date";
+      updateTabs();
+      renderAll();
+    });
+    document.getElementById("tabDate").addEventListener("click", () => {
+      filterMode = "date";
+      updateTabs();
+      renderTasks();
+    });
+    document.getElementById("tabAll").addEventListener("click", () => {
+      filterMode = "all";
+      updateTabs();
+      renderTasks();
+    });
+    document.getElementById("notifyBtn").addEventListener("click", requestAndNotify);
+
+    document.getElementById("adminBtn").addEventListener("click", () => {
+      if (isAdmin) {
+        isAdmin = false;
+        document.getElementById("adminBtn").classList.remove("active");
+        document.getElementById("adminBtn").textContent = "🔒";
+        document.getElementById("adminToolbar").style.display = "none";
+        showToast("관리자 모드를 종료했습니다.");
+        renderTasks();
+      } else {
+        document.getElementById("pwInput").value = "";
+        openModal("pwModal");
+      }
+    });
+
+    document.getElementById("pwConfirmBtn").addEventListener("click", () => {
+      const savedPw = localStorage.getItem(STORAGE_KEY_PW) || "1234";
+      if (document.getElementById("pwInput").value === savedPw) {
+        isAdmin = true;
+        closeModal("pwModal");
+        document.getElementById("adminBtn").classList.add("active");
+        document.getElementById("adminBtn").textContent = "🔓";
+        document.getElementById("adminToolbar").style.display = "block";
+        showToast("관리자 모드가 켜졌습니다.");
+        renderTasks();
+      } else {
+        showToast("비밀번호가 올바르지 않습니다.");
+      }
+    });
+
+    document.getElementById("addTaskBtn").addEventListener("click", () => openTaskModal());
+
+    document.getElementById("saveTaskBtn").addEventListener("click", async () => {
+      const title = document.getElementById("taskTitleInput").value.trim();
+      const date = document.getElementById("taskDateInput").value;
+      if (!title || !date) {
+        showToast("제목과 날짜를 모두 입력해 주세요.");
+        return;
+      }
+      if (editingTaskId) {
+        const idx = tasks.findIndex(t => t.id === editingTaskId);
+        if (idx > -1) tasks[idx] = { ...tasks[idx], title, date, color: selectedColor };
+      } else {
+        tasks.push({ id: "t_" + Date.now(), title, date, color: selectedColor });
+      }
+      await saveData();
+      closeModal("taskModal");
+      selectedDate = date;
+      renderAll();
+      showToast("일정이 저장되었습니다.");
+    });
+
+    // 초기화
+    (async function init() {
+      await loadData();
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
